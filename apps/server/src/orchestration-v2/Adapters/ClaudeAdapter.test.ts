@@ -495,7 +495,9 @@ it.effect("keeps the newer MCP catalog across sessions and excludes echoed crede
     const path = yield* Path.Path;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const directory = path.join(cwd, "lists");
+    // Release the temporary working directory before Windows removes it at scope exit.
     const script = `
+      process.chdir(require("node:path").dirname(process.execPath));
       require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
         const {method,id,params}=JSON.parse(line);
         if(method==="tools/call") console.log(JSON.stringify({method:"notifications/tools/list_changed"}));
@@ -3321,7 +3323,9 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
           ),
         ),
       );
+      const cwd = NodePath.resolve("/workspace");
       const h = yield* makeClaudeHarness({
+        runtimePolicy: { cwd },
         environment: { CLAUDE_CONFIG_DIR: configDir },
         query: { onForkSession: realRunner.forkSession },
       });
@@ -3376,7 +3380,7 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
       });
       assert.equal(h.claude.latestOptions()?.resume, forkedSessionId);
       assert.isUndefined(h.claude.latestOptions()?.sessionId);
-      assert.equal(h.claude.latestOptions()?.cwd, NodePath.resolve("/workspace"));
+      assert.equal(h.claude.latestOptions()?.cwd, cwd);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
@@ -5310,12 +5314,17 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-program-" });
-      const link = NodePath.join(root, "claude");
+      const windows = (yield* HostProcess.Platform) === "win32";
+      const binaryPath = NodePath.join(root, windows ? "claude.exe" : "claude");
       const install = (version: string) => {
         const file = NodePath.join(root, version);
         NodeFS.writeFileSync(file, "#!/bin/sh\n", { mode: 0o755 });
-        NodeFS.rmSync(link, { force: true });
-        NodeFS.symlinkSync(file, link);
+        if (windows) {
+          NodeFS.renameSync(file, binaryPath);
+        } else {
+          NodeFS.rmSync(binaryPath, { force: true });
+          NodeFS.symlinkSync(file, binaryPath);
+        }
       };
       install("1.0.0");
 
@@ -5325,7 +5334,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       };
       const sonnet: ModelSelection = { ...opus, model: "claude-sonnet-4-6" };
       const h = yield* makeClaudeHarness({
-        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath: link },
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath },
         modelSelection: opus,
       });
       yield* h.startTurn("One", { modelSelection: opus });

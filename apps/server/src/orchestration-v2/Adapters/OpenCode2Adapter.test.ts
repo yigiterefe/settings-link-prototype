@@ -1,3 +1,5 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect FileSystem.symlink cannot request a Windows junction.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeURL from "node:url";
 import { assert, it } from "@effect/vitest";
 import {
@@ -50,6 +52,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
@@ -2166,13 +2169,15 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-oc2-own-" });
-      const attachmentsDir = `${root}/attachments`;
+      const paths = yield* Path.Path;
+      const attachmentsDir = paths.join(root, "attachments");
+      const link = paths.join(root, "link");
       yield* fs.makeDirectory(attachmentsDir);
-      yield* fs.symlink(attachmentsDir, `${root}/link`);
+      yield* Effect.promise(() => NodeFSP.symlink(attachmentsDir, link, "junction"));
       const own = "11111111-1111-4111-8111-111111111111";
       const other = "22222222-2222-4222-8222-222222222222";
       const readAsk = Effect.fnUntraced(function* (id: string, thread: string, folder: string) {
-        const path = `${folder}/${thread}-45678901-1234-1234-1234-123456789abc-csv.csv`;
+        const path = paths.join(folder, `${thread}-45678901-1234-1234-1234-123456789abc-csv.csv`);
         yield* fs.writeFileString(path, "a,b");
         const t = toolOf(SESSION, `call_${id}`);
         return [
@@ -2194,7 +2199,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           ...promptSeq(),
           ...(yield* readAsk("per_own", own, attachmentsDir)),
           // OpenCode repeats the path the model wrote, here through a link.
-          ...(yield* readAsk("per_other", other, `${root}/link`)),
+          ...(yield* readAsk("per_other", other, link)),
           execOk(),
         ],
         { supervised: true, attachmentsDir, appThreadId: ThreadId.make(own) },
@@ -4420,6 +4425,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const attachmentsDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3 oc2 #images-" });
+        const paths = yield* Path.Path;
         const [screenshot, chart, missing, unsupported] = [
           imgAttach("12345678", "screen shot.png"),
           imgAttach("abcdefab", "chart.webp", "image/webp"),
@@ -4477,9 +4483,9 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             text: [
               i === 0 ? "What is in this image?" : "And this one?",
               `[Attached image "${attachment.name}" is saved at: ${path}]`,
-              `[Attached image "missing.png" is saved at: ${attachmentsDir}/${missing.id}.png]`,
-              `[Attached image "diagram.svg" is saved at: ${attachmentsDir}/${unsupported.id}.svg]`,
-              `[Attached file "requirements.pdf" is saved at: ${attachmentsDir}/${doc.id}.pdf]`,
+              `[Attached image "missing.png" is saved at: ${paths.join(attachmentsDir, `${missing.id}.png`)}]`,
+              `[Attached image "diagram.svg" is saved at: ${paths.join(attachmentsDir, `${unsupported.id}.svg`)}]`,
+              `[Attached file "requirements.pdf" is saved at: ${paths.join(attachmentsDir, `${doc.id}.pdf`)}]`,
             ].join("\n\n"),
           });
           if (external) assert.notProperty(prompts[i], "files");
