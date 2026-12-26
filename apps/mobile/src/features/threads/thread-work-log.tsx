@@ -26,7 +26,9 @@ import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { MaskedView } from "@expo/ui/community/masked-view";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { useIsFocused } from "@react-navigation/native";
+import { settingsLinkForItem } from "@t3tools/client-runtime/settingsRedirect";
+import { openSettingsLink } from "../settings/openSettingsLink";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import {
   useEffect,
   useId,
@@ -1187,6 +1189,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const messages = useMessages();
   const serverIcon = useMcpServerIcon(row.workEntry.toolSource?.key);
   const openLinkedThread = useOpenLinkedThread();
+  const navigation = useNavigation();
+  const settingsLink = settingsLinkForItem(row.projectedItem.item);
   const readTarget = threadReadTarget(row.projectedItem.item, props.environmentId);
   const readRef = readTarget?.ref ?? null;
   const remoteRead = readRef !== null && readRef.environmentId !== props.environmentId;
@@ -1481,7 +1485,14 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     >
       <WorkLogPressable
         trailing={
-          readRef && readTitle ? (
+          settingsLink ? (
+            <Button
+              tone="text"
+              size="compact"
+              label={gt`Open settings`}
+              onPress={() => openSettingsLink(navigation, settingsLink)}
+            />
+          ) : readRef && readTitle ? (
             <ThreadReadWorkLogLink
               target={readRef}
               sourceEnvironmentId={props.environmentId}

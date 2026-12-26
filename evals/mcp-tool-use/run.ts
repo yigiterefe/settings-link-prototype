@@ -101,6 +101,10 @@ import {
   PullRequestsToolkit,
   UNLINKED_PULL_REQUEST_NEXT,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
+import {
+  settingsLinkResult,
+  SettingsToolkit,
+} from "../../apps/server/src/mcp/toolkits/settings/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
@@ -581,6 +585,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   AttachmentToolkit,
   ProjectToolkit,
   EnvironmentToolkit,
+  SettingsToolkit,
   ThemeToolkit,
   HomeWidgetToolkit,
   FeedbackToolkit,
@@ -2671,6 +2676,8 @@ const productRefusal = (sample: Sample, name: string, input: Readonly<Record<str
   return undefined;
 };
 
+const isSettingsInput = Schema.is(SettingsToolkit.tools.t3_settings_open.parametersSchema);
+
 export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(function* (
   sample: Sample,
   config: Config,
@@ -2699,6 +2706,13 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     const found = searchTools(base, valueText(input.query), max);
     if (found.length === 0) return toolResult(call.id, "No matching deferred tools found");
     return loadTools(tools, call.id, found);
+  }
+  if (name === "t3_settings_open") {
+    if (!isSettingsInput(input)) {
+      return failed("Invalid settings link arguments.");
+    }
+    const result = settingsLinkResult(input);
+    return "message" in result ? failed(result.message) : toolResult(call.id, result);
   }
   // T3 refuses a page call without exactly one source before any mocked result.
   const sources = [input.html, input.path].filter(

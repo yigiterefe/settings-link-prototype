@@ -35,7 +35,7 @@ export function chooseOption(
   options: ReadonlyArray<{ readonly title: string; readonly selected: boolean }>,
 ): Promise<number> {
   native ??= new T3UIKit();
-  return native.chooseOption(title, [...options]);
+  return trackDialog(native.chooseOption(title, [...options]));
 }
 
 /** See T3UIKit.setAlertButtonTitles. */
@@ -100,6 +100,19 @@ export function videoPoster(url: string, maxEdge: number): Promise<ArrayBuffer> 
   return native.videoPoster(url, maxEdge);
 }
 
+let openDialogs = 0;
+
+export function isDialogOpen(): boolean {
+  return openDialogs > 0;
+}
+
+function trackDialog<T>(result: Promise<T>): Promise<T> {
+  openDialogs += 1;
+  return result.finally(() => {
+    openDialogs -= 1;
+  });
+}
+
 export interface AlertAction {
   readonly title: string;
   readonly style?: "default" | "cancel" | "destructive";
@@ -112,10 +125,12 @@ export function showAlert(
   actions: ReadonlyArray<AlertAction> = [],
 ): Promise<number> {
   native ??= new T3UIKit();
-  return native.alert(
-    title,
-    message,
-    actions.map((action) => ({ title: action.title, style: action.style ?? "default" })),
+  return trackDialog(
+    native.alert(
+      title,
+      message,
+      actions.map((action) => ({ title: action.title, style: action.style ?? "default" })),
+    ),
   );
 }
 
@@ -163,7 +178,9 @@ export function confirm(input: {
   readonly destructive?: boolean;
 }): Promise<boolean> {
   native ??= new T3UIKit();
-  return native.confirm(input.title, input.message, input.confirmText, input.destructive ?? false);
+  return trackDialog(
+    native.confirm(input.title, input.message, input.confirmText, input.destructive ?? false),
+  );
 }
 
 /** Resolves the entered text, or undefined when cancelled. */
@@ -175,12 +192,14 @@ export function prompt(input: {
   readonly confirmText: string;
 }): Promise<string | undefined> {
   native ??= new T3UIKit();
-  return native.prompt(
-    input.title,
-    input.message ?? "",
-    input.placeholder ?? "",
-    input.initialValue,
-    input.confirmText,
+  return trackDialog(
+    native.prompt(
+      input.title,
+      input.message ?? "",
+      input.placeholder ?? "",
+      input.initialValue,
+      input.confirmText,
+    ),
   );
 }
 
@@ -199,7 +218,9 @@ export async function promptSecrets(input: {
   readonly confirmText: string;
 }): Promise<ReadonlyArray<string> | undefined> {
   native ??= new T3UIKit();
-  return native.promptSecrets(input.title, input.message, [...input.fields], input.confirmText);
+  return trackDialog(
+    native.promptSecrets(input.title, input.message, [...input.fields], input.confirmText),
+  );
 }
 
 /**
@@ -229,11 +250,13 @@ export function pickDate(input: {
   readonly minimum: Date;
 }): Promise<string | undefined> {
   native ??= new T3UIKit();
-  return native.pickDate(
-    input.title,
-    input.confirmText,
-    input.initial.toISOString(),
-    input.minimum.toISOString(),
+  return trackDialog(
+    native.pickDate(
+      input.title,
+      input.confirmText,
+      input.initial.toISOString(),
+      input.minimum.toISOString(),
+    ),
   );
 }
 
@@ -336,11 +359,8 @@ export function confirmAction(input: {
   readonly destructive?: boolean;
 }): Promise<boolean> {
   native ??= new T3UIKit();
-  return native.confirm(
-    input.title,
-    input.message ?? "",
-    input.actionTitle,
-    input.destructive === true,
+  return trackDialog(
+    native.confirm(input.title, input.message ?? "", input.actionTitle, input.destructive === true),
   );
 }
 

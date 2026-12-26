@@ -32,6 +32,7 @@ import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { environmentFileUploadLimit } from "./chat/composerAttachmentFiles";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useComposerFocus } from "./chat/useComposerFocus";
+import { useSettingsPopBanner } from "./chat/useSettingsPopBanner";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
 import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
 import {
@@ -3208,8 +3209,11 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const settingsBanner = useSettingsPopBanner(
+    !embedded && activeThreadShell?.lineage.parentThreadId === null ? activeThreadRef : null,
+  );
   const composerBannerItems = (() => {
-    const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
+    const threadItems = [threadHandoffBannerItem, settingsBanner].filter((item) => item !== null);
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
       draftDefaultModelSelection ??
@@ -3289,7 +3293,7 @@ export default function ChatView(props: ChatViewProps) {
         ...freshSessionItems,
         ...heldSendItems,
         ...systemComposerBannerItems,
-        ...handoffItems,
+        ...threadItems,
       ];
     }
     return [
@@ -3302,7 +3306,7 @@ export default function ChatView(props: ChatViewProps) {
       ...freshSessionItems,
       ...heldSendItems,
       ...systemComposerBannerItems,
-      ...handoffItems,
+      ...threadItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,

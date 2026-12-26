@@ -447,6 +447,8 @@ import {
 } from "./ThreadMarkdownImage";
 import { INLINE_SVG_DATA_URL } from "../../lib/svgDataUrl";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
+import { parseSettingsLinkHref } from "@t3tools/shared/settingsLinks";
+import { openSettingsLink } from "../settings/openSettingsLink";
 import { openSettings } from "../settings/settings-navigation";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
@@ -4116,6 +4118,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     withGallery?: (source: FilePreviewSource) => FilePreviewSource,
   ) => {
     markdownLinkRequest.current?.abort();
+    if (/^t3-settings:/i.test(href)) {
+      const link = parseSettingsLinkHref(href);
+      if (link && !imageEmbed) openSettingsLink(navigation, link);
+      return;
+    }
     const request = new AbortController();
     markdownLinkRequest.current = request;
     const skill = enrichedSkillReference(href, props.skills);

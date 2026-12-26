@@ -645,6 +645,59 @@ it("treats a thread link on the app's own origin as a thread, not a web page", a
   expect(webLinks).toEqual(["Elsewhere"]);
 });
 
+it("links to the separate fonts switch without enabling it for hidden font rows", async () => {
+  setup();
+  const { TYPOGRAPHY_ADVANCED_STORAGE_KEY } = await import("../appearanceFonts");
+  const { removeLocalStorageItem } = await import("../hooks/useLocalStorage");
+  removeLocalStorageItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
+  await using screen = await render(
+    <ChatMarkdown
+      cwd={undefined}
+      text="[Terminal font](t3-settings://v1/appearance#terminal-font)"
+    />,
+  );
+  await expect
+    .element(screen.getByRole("link", { name: "Terminal font" }))
+    .toHaveAttribute("href", "/settings/appearance#separate-fonts");
+  const fontLink = screen.getByRole("link", { name: "Terminal font" });
+  const changeFromOtherTab = (enabled: boolean) =>
+    act(() => {
+      if (enabled) localStorage.setItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY, "true");
+      else localStorage.removeItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent("storage", { key: TYPOGRAPHY_ADVANCED_STORAGE_KEY }));
+    });
+  await changeFromOtherTab(true);
+  const enabledHref = fontLink.element().getAttribute("href");
+  await changeFromOtherTab(false);
+  expect(enabledHref).toBe("/settings/appearance#terminal-font");
+  expect(fontLink.element().getAttribute("href")).toBe("/settings/appearance#separate-fonts");
+  expect(localStorage.getItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY)).toBeNull();
+});
+
+it("opens a scoped settings link in the app and keeps unknown destinations inert", async () => {
+  setup();
+  await using screen = await render(
+    <ChatMarkdown
+      cwd={undefined}
+      text="[Interface font](t3-settings://v1/appearance?machine=env-1#interface-font) [Other](t3-settings://v1/unknown)"
+    />,
+  );
+  await expect.element(screen.getByRole("link", { name: "Interface font" })).toBeVisible();
+  expect(screen.container.textContent).toContain("Other");
+  expect(screen.container.querySelectorAll("a")).toHaveLength(1);
+  expect(screen.container.querySelector("a")?.getAttribute("data-markdown-copy")).toBe(
+    "[Interface font](t3-settings://v1/appearance?machine=env-1#interface-font)",
+  );
+  await userEvent.click(screen.getByRole("link", { name: "Interface font" }));
+  await vi.waitFor(() => {
+    expect(screen.router?.state.location).toMatchObject({
+      pathname: "/settings/appearance",
+      search: { machine: "env-1" },
+      hash: "interface-font",
+    });
+  });
+});
+
 it("keeps a relative workflow run link in the app instead of opening a new window", async () => {
   setup();
   await using screen = await render(

@@ -99,6 +99,10 @@ import {
 } from "nitro-ui-renderer";
 
 import { type MessageResolver, m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
+import type { SettingsLink } from "@t3tools/contracts/settingsLink";
+import { subscribeThreadSettingsPop } from "@t3tools/client-runtime/settingsRedirect";
+import { isThreadBehindSheet, openSettingsLink } from "../../navigation/rootNavigation.ts";
+import { currentAppState } from "../../platform/deviceSignals.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import {
@@ -149,8 +153,10 @@ import { type Theme, useTheme } from "../../ui/theme.ts";
 import {
   confirm,
   copyText,
+  isDialogOpen,
   isListScrolling,
   showAlert,
+  showToast,
   waitForScrollIdle,
 } from "../../ui/uikit.ts";
 import { BrowserPreviewScreen, useOpenBrowserPreview } from "../browser/BrowserPreviewScreen.tsx";
@@ -483,7 +489,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const contentSides = useThreadContentInsets();
   const posture = useIOSChromePosture();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const routeParams = useRoute().params as DetailRoutes["Thread"];
+  const route = useRoute();
+  const routeParams = route.params as DetailRoutes["Thread"];
   const inspectorPreview = props?.inspectorPreview;
   const params = inspectorPreview ?? routeParams;
   const { environmentId, threadId } = params;
@@ -570,6 +577,44 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   }, [threadRef]);
 
   const focused = useIsFocused();
+  const composerFocused = useRef(false);
+  const topLevel = shell?.lineage.parentThreadId === null && inspectorPreview === undefined;
+  const answering = approval !== null || userInput !== null;
+  const settingsTitle = shell?.title ?? params.title;
+  const [pendingSettings, setPendingSettings] = useState<SettingsLink | null>(null);
+  useEffect(() => {
+    if (!topLevel) return;
+    return subscribeThreadSettingsPop(
+      threadRef,
+      () => {
+        const behindSheet = isThreadBehindSheet(route.key);
+        return {
+          isTopLevelThread: topLevel,
+          isThreadActiveInClient: navigation.isFocused() || behindSheet,
+          isWindowFocused: currentAppState() === "active",
+          isUserActivelyTyping: composerFocused.current,
+          hasOpenModalOrDialog: answering || behindSheet || isDialogOpen(),
+        };
+      },
+      (link, action) => {
+        if (action === "pop-now") openSettingsLink(link);
+        else setPendingSettings(link);
+      },
+    );
+  }, [topLevel, threadRef, route.key, navigation, answering]);
+
+  useEffect(() => {
+    if (!focused || !pendingSettings) return;
+    return showToast({
+      message: settingsTitle,
+      actionTitle: m(msg("Open settings")),
+      onAction: () => {
+        setPendingSettings(null);
+        openSettingsLink(pendingSettings);
+      },
+      onDismiss: () => setPendingSettings(null),
+    });
+  }, [focused, pendingSettings, settingsTitle, m]);
   const shellRun = shell?.latestRun ?? null;
   useEffect(() => {
     if (focused && inspectorPreview === undefined) reviewPrompt.threadShown(shellRun);
@@ -1522,6 +1567,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           </View>
         ) : (
           <Composer
+            onFocusChange={(value) => {
+              composerFocused.current = value;
+            }}
             threadRef={threadRef}
             bottomInset={bottomInset}
             workspaceMissing={missingWorkspace !== null}

@@ -76,6 +76,10 @@ function subscribe(listener: () => void) {
   };
 }
 
+export function isOpen() {
+  return presented !== null;
+}
+
 function getPresented() {
   return presented;
 }

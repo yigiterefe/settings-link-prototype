@@ -1,3 +1,4 @@
+import { parseSettingsLinkHref } from "@t3tools/shared/settingsLinks";
 import { describe, expect, it } from "vite-plus/test";
 import { mSource, type Msg } from "gt-react";
 
@@ -10,6 +11,35 @@ import {
   SETTINGS_SECTION_LABELS,
   type SettingsSearchItem,
 } from "./settingsSearch";
+
+it("links every searchable setting to its canonical page and anchor", () => {
+  const all = filterAvailableSettingsSearchItems({
+    hasCloudPublicConfig: true,
+    hasEnvironment: true,
+    hasProviderSettingsEnvironment: true,
+    canManageLocalBackend: true,
+    isWslSettingsRowVisible: true,
+    hasThreadAutoSettlement: true,
+    hasPrimaryEnvironment: true,
+    managedTunnelActive: true,
+    hasPeerLinkHost: true,
+    hasFastWorktreeCheckoutEnvironment: true,
+    hasAgentFeedbackEnvironment: true,
+    hasTextGeneratorsEnvironment: true,
+    hasSecretProvidersEnvironment: true,
+    hasDeleteOldToolCallsEnvironment: true,
+  });
+  for (const item of all) {
+    const section = item.to.slice("/settings/".length);
+    expect(
+      parseSettingsLinkHref("t3-settings://v1/" + section + "#" + (item.targetId ?? item.id)),
+      item.id,
+    ).toEqual({
+      section,
+      targetId: item.targetId ?? item.id,
+    });
+  }
+});
 
 const ITEMS: ReadonlyArray<SettingsSearchItem> = [
   {

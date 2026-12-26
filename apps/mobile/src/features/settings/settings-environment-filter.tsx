@@ -1,3 +1,4 @@
+import type { MobileSettingsSelection } from "@t3tools/client-runtime/settingsRedirect";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { buildProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { isSettingsScopeConfigPending } from "@t3tools/client-runtime/state/shared-settings";
@@ -5,6 +6,7 @@ import { useLocale, useMessages } from "gt-react-native";
 import {
   createContext,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -93,17 +95,25 @@ const SettingsEnvironmentSelectionContext = createContext<SettingsEnvironmentSel
  */
 export function SettingsEnvironmentFilterProvider(props: {
   readonly open: boolean;
+  readonly initialSelection?: MobileSettingsSelection | null;
   readonly children: ReactNode;
 }) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<EnvironmentId> | null>(null);
   const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(null);
-  // Written only by selectProject, so it can keep a key that the close reset below cleared.
-  // Its one reader, a project removal that finishes after Settings closed, then clears an
-  // already empty selection, which is harmless.
   const currentProjectKey = useRef<string | null>(null);
-  if (!props.open && (selectedIds !== null || selectedProjectKey !== null)) {
-    setSelectedIds(null);
-    setSelectedProjectKey(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- project removal may finish after another link has changed the selection
+  useLayoutEffect(() => {
+    currentProjectKey.current = selectedProjectKey;
+  }, [selectedProjectKey]);
+  const initialSelection = props.open ? (props.initialSelection ?? null) : null;
+  const [applied, setApplied] = useState<MobileSettingsSelection | null>(null);
+  if (
+    applied !== initialSelection ||
+    (!props.open && (selectedIds !== null || selectedProjectKey !== null))
+  ) {
+    setApplied(initialSelection);
+    setSelectedIds(initialSelection ? new Set([initialSelection.environmentId]) : null);
+    setSelectedProjectKey(initialSelection?.projectKey ?? null);
   }
   const selectProject = (projectKey: string | null) => {
     currentProjectKey.current = projectKey;

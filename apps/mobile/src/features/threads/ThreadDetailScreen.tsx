@@ -30,7 +30,13 @@ import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
-import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
+import { subscribeThreadSettingsPop } from "@t3tools/client-runtime/settingsRedirect";
+import type { SettingsLink } from "@t3tools/contracts/settingsLink";
+import { Toast } from "../../components/ui/Toast";
+import { rootStackState } from "../../lib/root-stack-reset";
+import { workspaceRoutesOf } from "../layout/workspace-overlay-routes";
+import { openSettingsLink } from "../settings/openSettingsLink";
+import { useFocusEffect, useIsFocused, useNavigation, useRoute } from "@react-navigation/native";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { useAppActive } from "../../lib/appState";
 import {
@@ -397,6 +403,52 @@ export interface ThreadDetailScreenProps {
 
 // iOS questions overlay the controls; Android questions stack with child approvals.
 const ComposerPanels = Platform.OS === "android" ? Animated.ScrollView : Animated.View;
+
+function ThreadSettingsPrompt(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly title: string;
+  readonly inputFocused: React.RefObject<boolean>;
+  readonly busy: boolean;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const route = useRoute();
+  const [pending, setPending] = useState<SettingsLink | null>(null);
+  const { threadRef, busy, inputFocused } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens only to new settings requests for this mounted thread
+  useEffect(
+    () =>
+      subscribeThreadSettingsPop(
+        threadRef,
+        () => {
+          const { workspace, overlays } = workspaceRoutesOf(
+            rootStackState(navigation)?.routes ?? [],
+          );
+          const behindSheet = overlays.length > 0 && workspace.at(-1)?.key === route.key;
+          return {
+            isTopLevelThread: true,
+            isThreadActiveInClient: navigation.isFocused() || behindSheet,
+            isWindowFocused: AppState.currentState === "active",
+            isUserActivelyTyping: inputFocused.current,
+            hasOpenModalOrDialog: busy || behindSheet || Dialog.isOpen(),
+          };
+        },
+        (link, action) => {
+          if (action === "pop-now") openSettingsLink(navigation, link);
+          else setPending(link);
+        },
+      ),
+    [threadRef, navigation, route.key, inputFocused, busy],
+  );
+  return pending ? (
+    <Toast
+      singleLine
+      message={props.title}
+      action={{ label: gt`Open settings`, onPress: () => openSettingsLink(navigation, pending) }}
+      onDismiss={() => setPending(null)}
+    />
+  ) : null;
+}
 
 // A child, so focus and app state changes do not re-render the thread body.
 // The native stack keeps covered screens mounted, so gate on focus too.
@@ -2091,6 +2143,21 @@ function ThreadDetailBody(
                     keyboardShouldPersistTaps="handled"
                     nestedScrollEnabled
                   >
+                    {props.selectedThreadDetailRef &&
+                    props.selectedThread.lineage.parentThreadId === null ? (
+                      <ThreadSettingsPrompt
+                        key={selectedThreadKey}
+                        threadRef={props.selectedThreadDetailRef}
+                        title={props.selectedThread.title}
+                        inputFocused={ownedInputFocusedRef}
+                        busy={
+                          goalSheetOpen ||
+                          sidebarSearchActive ||
+                          props.activePendingApproval !== null ||
+                          props.activePendingUserInput !== null
+                        }
+                      />
+                    ) : null}
                     {props.queuedRunEdit !== null ? (
                       <Animated.View
                         className="shrink-0"

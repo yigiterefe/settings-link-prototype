@@ -292,6 +292,40 @@ it("bounds public command rejections and redacts internal dispatch causes", () =
   });
 });
 
+it.effect("returns settings links only to threads and defaults to inline presentation", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const link = { section: "worktrees", targetId: "storage-worktrees" };
+    const call = (args: Record<string, unknown>, caller = scope) =>
+      server
+        .callTool({ name: "t3_settings_open", arguments: args })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, caller),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const result = yield* call(link);
+    expect(result.structuredContent).toMatchObject({
+      link,
+      presentation: "link",
+      markdown: expect.stringContaining("(t3-settings://v1/worktrees#storage-worktrees)"),
+    });
+    const block = result.content[0];
+    expect(block?.type === "text" && JSON.parse(block.text)).toEqual(result.structuredContent);
+    const pop = yield* call({ ...link, presentation: "pop" });
+    expect(pop.structuredContent).toMatchObject({ link, presentation: "pop" });
+    const mismatch = yield* call({ ...link, section: "maintenance" });
+    expect(declaredFailure(mismatch)).toMatchObject({ code: "invalid_request" });
+    const outside = yield* Effect.flip(call(link, clientScope("full-access")));
+    expect(outside.message).toContain("not found");
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerSettingsToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+      ),
+    ),
+  ),
+);
+
 it.effect("returns an HTML render reference that Codex and Claude tool rows both carry", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

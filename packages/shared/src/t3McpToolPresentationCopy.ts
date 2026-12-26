@@ -105,6 +105,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Ask to link an environment", msg("Ask to link an environment")],
   ["Forget a linked environment", msg("Forget a linked environment")],
   ["Update environment preferences", msg("Update environment preferences")],
+  ["Link to settings", msg("Link to settings")],
   ["Read themes", msg("Read themes")],
   ["Set the theme", msg("Set the theme")],
   ["List MCP servers", msg("List MCP servers")],

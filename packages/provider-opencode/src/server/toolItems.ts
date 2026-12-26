@@ -1,7 +1,6 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { parseGrepOutput } from "@t3tools/shared/grepOutput";
-import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import {
   commandDescription,
@@ -11,7 +10,6 @@ import {
 import {
   MAX_TOOL_OUTPUT_IMAGES,
   readToolOutputImage,
-  SEND_TO_USER_TOOL_NAME,
   sentMessageFromToolItem,
   type ToolOutputImage,
 } from "@t3tools/shared/toolOutput";
@@ -215,7 +213,8 @@ export function openCodeCommandFailed(toolName: string, completedMetadata: unkno
   );
 }
 
-function openCodeCodeModeToolCalls(
+/** Code Mode reports nested calls with their input but no result. Recover results by input. */
+export function openCodeCodeModeToolCalls(
   completedMetadata: unknown,
   mcpServerName: string,
   toolName: string,
@@ -233,22 +232,6 @@ function openCodeCodeModeToolCalls(
       ? [{ index, input: input as Record<string, unknown> }]
       : [];
   });
-}
-
-/** Code Mode reports nested calls with their input but no result, so pages are found by input. */
-export function openCodeCodeModeHtmlRenders(
-  completedMetadata: unknown,
-  mcpServerName: string,
-): ReadonlyArray<{ readonly index: number; readonly input: Record<string, unknown> }> {
-  return openCodeCodeModeToolCalls(completedMetadata, mcpServerName, HTML_RENDER_TOOL_NAME);
-}
-
-/** Code Mode reports nested calls with their input but no result, so sent messages are found by input. */
-export function openCodeCodeModeSentMessages(
-  completedMetadata: unknown,
-  mcpServerName: string,
-): ReadonlyArray<{ readonly index: number; readonly input: Record<string, unknown> }> {
-  return openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME);
 }
 
 const MAX_JSON_STRING_UNWRAP_DEPTH = 4;

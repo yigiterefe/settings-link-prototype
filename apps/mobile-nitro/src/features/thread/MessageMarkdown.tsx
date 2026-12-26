@@ -1,3 +1,5 @@
+import { parseSettingsLinkHref } from "@t3tools/shared/settingsLinks";
+import { openSettingsLink } from "../../navigation/rootNavigation.ts";
 import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -417,6 +419,11 @@ function openMessageLink(
   openInspectorPreview: ((target: ThreadInspectorPreviewTarget) => void) | null,
   reply: MessageReply | undefined,
 ) {
+  if (/^t3-settings:/i.test(href)) {
+    const link = parseSettingsLinkHref(href);
+    if (link) openSettingsLink(link);
+    return;
+  }
   const target = messageLinkTarget(
     href,
     readEnvironmentPreviewTunnelOff(threadRef.environmentId),

@@ -24,6 +24,8 @@ import {
   workEntryViewedImageDimensions,
   workEntryViewedImagePath,
 } from "@t3tools/client-runtime/work-log/presentation";
+import { settingsLinkForItem } from "@t3tools/client-runtime/settingsRedirect";
+import { MarkdownSettingsLink } from "./MarkdownSettingsLink";
 import { t3ToolResultIndicatesFailure } from "@t3tools/client-runtime/t3ToolSummary";
 import {
   threadActionReference,
@@ -461,6 +463,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const thoughtPreview =
     isReasoning && !expanded ? sliceThoughtPreviewSource(workEntry.detail ?? previewText) : null;
   const item = workEntry.projectedItem?.item;
+  const settingsLink = settingsLinkForItem(item ?? workEntry.structuredPayload);
   const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
   // An opened edit row wraps a cut-off file name, since its panel no longer repeats the path.
   const opensFileName = expanded && item?.type === "file_change";
@@ -859,6 +862,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       trailing={
         <>
+          {settingsLink ? (
+            <span onClick={stopRowToggle} onKeyDown={stopRowToggle}>
+              <MarkdownSettingsLink link={settingsLink} label={gt`Open settings`} />
+            </span>
+          ) : null}
           {/* Notices skip the timestamp so hovering never moves Sign in. */}
           {item?.type !== "system_notice" ? (
             <TimelineRowTimestamp

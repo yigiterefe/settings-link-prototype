@@ -3811,6 +3811,11 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         }));
         yield* Effect.forEach(pages, (p, i) => mcp.recordHtmlRender(threadId, p, refs[i]!));
         const msgs = ["First mid-turn note", "Second mid-turn note"];
+        const settingsInput = { section: "worktrees", presentation: "pop" };
+        const settingsOutput = { href: "t3-settings://v1/worktrees", presentation: "pop" };
+        yield* mcp.recordToolResult(threadId, "t3_settings_open", settingsInput, settingsOutput);
+        // A replay of the first wrapper must leave the next identical call's result alone.
+        yield* mcp.recordToolResult(threadId, "t3_settings_open", settingsInput, settingsOutput);
         yield* Effect.forEach(msgs, (m) =>
           mcp.recordToolResult(threadId, "send_to_user", { message: m }, { sentMessage: m }),
         );
@@ -3820,6 +3825,20 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           status: "completed",
           input,
         });
+        const settingsCall = toolOk(
+          "call-settings",
+          "execute",
+          { code: "<script>" },
+          [{ type: "text", text: "Done" }],
+          {
+            toolCalls: [
+              tc("t3-code-thread_other.t3_settings_open", settingsInput),
+              tc(`${server}.t3_settings_open`, settingsInput),
+            ],
+            truncated: false,
+          },
+          true,
+        );
         const updates = [
           [
             td(" Inspect code ", "completed"),
@@ -3883,6 +3902,8 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             },
             true,
           ),
+          ...settingsCall,
+          ...settingsCall,
           ...toolOk(
             "call-execute-send",
             "execute",
@@ -3975,6 +3996,15 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           { type: "dynamic_tool", status: "completed" },
         );
         const dyn = all.filter((i) => i.type === "dynamic_tool");
+        const settings = dyn.filter((i) => i.toolName === "t3-code.t3_settings_open");
+        assert.lengthOf(settings, 1);
+        assert.deepInclude(settings[0], {
+          status: "completed",
+          parentItemId: null,
+          input: settingsInput,
+          output: settingsOutput,
+        });
+        assert.equal(settings[0]?.nativeItemRef?.nativeId, "call-settings:t3_settings_open:1");
         assert.deepEqual(
           dyn.flatMap((i) => {
             const r = htmlRenderFromToolItem(i);

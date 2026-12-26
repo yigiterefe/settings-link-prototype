@@ -97,6 +97,8 @@ import React, {
 } from "react";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
+import { parseSettingsLinkHref } from "@t3tools/shared/settingsLinks";
+import { MarkdownSettingsLink } from "./chat/MarkdownSettingsLink";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
@@ -1663,6 +1665,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
     if (citation) {
       return (
         <AssistantCitationEmbed citation={citation} leading={leadsBlock()} trailing={endsBlock()} />
+      );
+    }
+    if (href === "") return children;
+    const settingsLink = href ? parseSettingsLinkHref(href) : null;
+    if (settingsLink) {
+      const label = hastPlainTextDeep(node);
+      return (
+        <MarkdownSettingsLink
+          link={settingsLink}
+          label={label && label !== href ? label : gt`Open settings`}
+        />
       );
     }
     const threadLink = href ? parseChatThreadLinkHref(href, environmentId) : null;

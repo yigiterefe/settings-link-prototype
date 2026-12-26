@@ -1,3 +1,5 @@
+import { settingsLinkForItem } from "@t3tools/client-runtime/settingsRedirect";
+import { openSettingsLink } from "../../navigation/rootNavigation.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -1651,6 +1653,7 @@ const WorkRow = memo(function WorkRow(props: {
       : noStreamingText,
   );
   // apps/mobile's thread-read row: named after the thread it read, with an arrow that opens it.
+  const settingsLink = settingsLinkForItem(item);
   const readTarget = threadReadTarget(item, threadRef.environmentId);
   const readShellTitle = useAtomValue(
     readTarget === null ? noThread : environmentThreadShells.quietThreadShellAtom(readTarget.ref),
@@ -1736,7 +1739,7 @@ const WorkRow = memo(function WorkRow(props: {
           },
         );
       }}
-      layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
+      layout={settingsLink || (readTarget !== null && readTitle) ? WORK_READ_ROW : WORK_TOGGLE_ROW}
     >
       {row.live && !expanded ? (
         <ShimmerWorkContent active label={label} icon={icon} iconSlot />
@@ -1818,7 +1821,16 @@ const WorkRow = memo(function WorkRow(props: {
   );
   return (
     <View>
-      {readTarget !== null && readTitle ? (
+      {settingsLink ? (
+        <View layout={WORK_READ_OUTER}>
+          {header}
+          <Button
+            tone="text"
+            label={m(msg("Open settings"))}
+            onPress={() => openSettingsLink(settingsLink)}
+          />
+        </View>
+      ) : readTarget !== null && readTitle ? (
         // Beside the row, not inside it: a tap on the arrow must not also expand the row.
         <View layout={WORK_READ_OUTER}>
           {header}

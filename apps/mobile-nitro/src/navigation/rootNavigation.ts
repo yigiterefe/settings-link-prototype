@@ -1,3 +1,8 @@
+import {
+  mobileRoutesForLink,
+  resolveMobileLinkScope,
+} from "@t3tools/client-runtime/settingsRedirect";
+import type { SettingsLink } from "@t3tools/contracts/settingsLink";
 import { useAtomValue } from "@effect/atom-react";
 import {
   EnvironmentId,
@@ -30,7 +35,12 @@ import { environmentCatalog, environmentPresentations } from "../state/environme
 import { beginNewChat } from "../state/newChat.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
-import { setComposeTabHidden } from "../ui/uikit.ts";
+import {
+  selectOnlySettingsEnvironment,
+  selectSettingsProject,
+} from "../features/settings/EnvironmentPicker.tsx";
+import { projectGroupsAtom } from "../state/projects.ts";
+import { alert, setComposeTabHidden } from "../ui/uikit.ts";
 import { type AppLink, parseAppLink } from "./appLinks.ts";
 import { notificationLinkFromBody, threadDeepLinkOnScreen } from "./notificationLinks.ts";
 import { isPresentedRoute } from "./routePresentations.ts";
@@ -348,6 +358,48 @@ function threadParams(environmentId: string, threadId: string) {
 
 const routeParams = (route: { readonly params?: object }) =>
   (route.params ?? {}) as Readonly<Record<string, unknown>>;
+
+export function openSettingsLink(link: SettingsLink): void {
+  const slug = mobileRoutesForLink(link).nitro;
+  const destination = slug ? parseAppLink(`/settings/${slug}`) : null;
+  if (link.scope) {
+    const selection = resolveMobileLinkScope(
+      link,
+      "nitro",
+      appAtomRegistry.get(environmentPresentations.presentationsAtom),
+      link.scope.projectId ? appAtomRegistry.get(projectGroupsAtom) : [],
+    );
+    if (!selection || !destination) {
+      alert(m(msg("Settings")), m(msg("Not available on this environment")));
+      return;
+    }
+    const { environmentId, projectKey } = selection;
+    if (link.section === "connections") {
+      openAppLink({ kind: "settings", screen: { name: "Environment", environmentId } });
+      return;
+    }
+    if (link.section === "projects" && projectKey) {
+      showDetailInTab(
+        "SettingsTab",
+        { name: "Projects" },
+        [{ name: "Project", params: { groupKey: projectKey } }],
+        (route) => route.name === "Project" && routeParams(route).groupKey === projectKey,
+      );
+      return;
+    }
+    selectOnlySettingsEnvironment(environmentId);
+    selectSettingsProject(projectKey);
+  }
+  openAppLink(destination ?? { kind: "settings", screen: { name: "Settings" } });
+}
+
+export function isThreadBehindSheet(routeKey: string): boolean {
+  const routes = activeTabEntry()?.stack.routes;
+  return (
+    routes?.at(-1)?.key !== routeKey &&
+    routes?.findLast((route) => !isPresentedRoute(route.name))?.key === routeKey
+  );
+}
 
 function isThreadOnActiveStack(ref: ScopedThreadRef): boolean {
   const chats = stackOf(hasTab("Chats") ? "Chats" : "SettingsTab");

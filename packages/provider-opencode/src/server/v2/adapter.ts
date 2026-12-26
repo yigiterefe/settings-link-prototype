@@ -82,6 +82,7 @@ import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orche
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
+import { SETTINGS_OPEN_TOOL_NAME } from "@t3tools/shared/settingsLinks";
 import {
   htmlRenderFromToolItem,
   SEND_TO_USER_TOOL_NAME,
@@ -124,8 +125,7 @@ import {
   type DeliveredAppNotes,
 } from "../appNotes.ts";
 import {
-  openCodeCodeModeHtmlRenders,
-  openCodeCodeModeSentMessages,
+  openCodeCodeModeToolCalls,
   openCodeCommandFailed,
   openCodeToolTurnItem,
   stripOpenCodeReturnedSentMessage,
@@ -227,8 +227,8 @@ interface ActiveTurn {
   readonly steers: Map<string, SteerAdmission>;
   readonly settledInbox: Set<string>;
   steerReconciliation: Fiber.Fiber<void> | undefined;
-  // Reconnects replay finished tools, so each nested html_render / send_to_user takes its record only once.
-  readonly takenPages: Set<string>;
+  // Reconnects replay finished tools, so each nested call takes its record only once.
+  readonly takenNestedCalls: Set<string>;
   readonly takenSentMessages: Map<string, string | null>;
   heldEnd: (TurnTerminal & { readonly marker?: ExecutionMarker }) | undefined;
   awaitingStart: boolean;
@@ -1757,9 +1757,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       }> = [];
       const seenSentMessages = new Set<string>();
       if (mcpServerName !== undefined) {
-        for (const { index, input } of openCodeCodeModeSentMessages(
+        for (const { index, input } of openCodeCodeModeToolCalls(
           result?.metadata,
           mcpServerName,
+          SEND_TO_USER_TOOL_NAME,
         )) {
           const messageId = `${nativeId}:${SEND_TO_USER_TOOL_NAME}:${index}`;
           const existing = turn.takenSentMessages.get(messageId);
@@ -1811,7 +1812,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       // A script that returns the reference already renders through its own item.
       const returnedPage =
         turnItem.type === "dynamic_tool" ? htmlRenderFromToolItem(turnItem) : undefined;
-      const pages = openCodeCodeModeHtmlRenders(result?.metadata, mcpServerName);
       const recoveredItems: Array<{
         readonly index: number;
         readonly id: string;
@@ -1825,10 +1825,14 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         input: { message: sentMessage },
         output: { sentMessage },
       }));
-      for (const { index, input } of pages) {
+      for (const { index, input } of openCodeCodeModeToolCalls(
+        result?.metadata,
+        mcpServerName,
+        HTML_RENDER_TOOL_NAME,
+      )) {
         const pageId = `${nativeId}:${HTML_RENDER_TOOL_NAME}:${index}`;
-        if (turn.takenPages.has(pageId)) continue;
-        turn.takenPages.add(pageId);
+        if (turn.takenNestedCalls.has(pageId)) continue;
+        turn.takenNestedCalls.add(pageId);
         const page = yield* mcpSessions.takeHtmlRender(mcpOwnerThreadId, input);
         if (page === undefined || page.attachmentId === returnedPage?.attachmentId) continue;
         recoveredItems.push({
@@ -1837,6 +1841,28 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           toolName: `t3-code.${HTML_RENDER_TOOL_NAME}`,
           input: { title: page.title, height: page.height },
           output: { htmlRender: page },
+        });
+      }
+      for (const { index, input } of openCodeCodeModeToolCalls(
+        result?.metadata,
+        mcpServerName,
+        SETTINGS_OPEN_TOOL_NAME,
+      )) {
+        const settingsId = `${nativeId}:${SETTINGS_OPEN_TOOL_NAME}:${index}`;
+        if (turn.takenNestedCalls.has(settingsId)) continue;
+        turn.takenNestedCalls.add(settingsId);
+        const output = yield* mcpSessions.takeToolResult(
+          mcpOwnerThreadId,
+          SETTINGS_OPEN_TOOL_NAME,
+          input,
+        );
+        if (!output?.href || output.isError) continue;
+        recoveredItems.push({
+          index,
+          id: settingsId,
+          toolName: `t3-code.${SETTINGS_OPEN_TOOL_NAME}`,
+          input,
+          output,
         });
       }
       recoveredItems.sort((left, right) => left.index - right.index);
@@ -2079,7 +2105,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       steers: new Map(),
       settledInbox: new Set(),
       steerReconciliation: undefined,
-      takenPages: new Set(),
+      takenNestedCalls: new Set(),
       takenSentMessages: new Map(),
       heldEnd: undefined,
       awaitingStart: options.awaitingStart,

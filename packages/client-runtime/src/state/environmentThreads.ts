@@ -1,3 +1,4 @@
+import { receiveSettingsItem } from "../settingsRedirect.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
@@ -1057,6 +1058,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       for (const item of fresh) {
         if (item.sequence > result.sequence) break;
         if (item.kind === "event") {
+          if (item.event.type === "turn-item.updated") {
+            receiveSettingsItem({ environmentId, threadId }, item.event.payload, true);
+          }
           observeServerTime(
             environmentId,
             DateTime.toEpochMillis(item.event.occurredAt),
@@ -1125,6 +1129,13 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     item: OrchestrationV2ThreadStreamItem,
   ) {
     if (item.kind === "synchronized") {
+      const currentThread = Option.getOrNull((yield* SubscriptionRef.get(state)).data);
+      if (currentThread) {
+        for (const row of currentThread.turnItems) {
+          if (row.type === "dynamic_tool")
+            receiveSettingsItem({ environmentId, threadId }, row, false);
+        }
+      }
       yield* Ref.set(awaitingCompletion, false);
       yield* SubscriptionRef.updateSome(state, (current) =>
         Option.isSome(current.data) &&

@@ -15,6 +15,11 @@ import {
   readMcpAppReference,
   type McpAppReference,
 } from "./mcpApp.ts";
+import {
+  parseSettingsLinkHref,
+  SETTINGS_OPEN_TOOL_NAME,
+  MAX_SETTINGS_HREF_LENGTH,
+} from "./settingsLinks.ts";
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
@@ -48,6 +53,8 @@ interface ResultEnvelope {
 }
 
 interface CompactToolOutput {
+  href?: string;
+  presentation?: "link" | "pop";
   isError?: true;
   threadId?: string;
   /** The link a call that wrote to or launched `threadId` returned, which names its environment. */
@@ -178,6 +185,17 @@ export function compactDynamicToolOutput(
   const output: CompactToolOutput = result.failed ? { isError: true } : {};
   const data = budget.exceeded ? undefined : result.data;
   if (data !== undefined) {
+    if (
+      !result.failed &&
+      resolveT3McpToolId(toolName) === SETTINGS_OPEN_TOOL_NAME &&
+      typeof data.href === "string" &&
+      data.href.length <= MAX_SETTINGS_HREF_LENGTH &&
+      (data.presentation === "pop" || data.presentation === "link") &&
+      parseSettingsLinkHref(data.href)
+    ) {
+      output.href = data.href;
+      output.presentation = data.presentation;
+    }
     for (const key of ["threadId", "messageId", "taskId", "scheduledTaskId"] as const) {
       const id = boundedId(data[key]);
       if (id !== undefined) output[key] = id;

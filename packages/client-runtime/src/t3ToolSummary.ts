@@ -1610,6 +1610,9 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "settings-open":
+      label = done ? resolve(msg("Linked to settings")) : resolve(msg("Linking to settings"));
+      break;
     case "theme-read": {
       const count = selected.length;
       label = done
